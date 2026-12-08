@@ -103,6 +103,14 @@
   .save{background:var(--brand);color:#fff}
   .cancel{background:#e3e7ee;color:var(--ink)}
   .danger{background:none;border:0;color:var(--err);font:inherit;font-size:14px;margin:14px auto 0;display:block}
+  .dlg{position:fixed;inset:0;background:rgba(10,20,30,.55);display:none;align-items:center;justify-content:center;z-index:15;padding:24px}
+  .dlg.on{display:flex}
+  .dbox{background:#fff;border-radius:18px;padding:20px;width:100%;max-width:380px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+  .dbox h3{margin:0 0 6px;font-size:18px}
+  .dbox p{margin:0 0 16px;color:var(--muted);font-size:15px}
+  .dbtns{display:flex;flex-direction:column;gap:8px}
+  .dbtns button{padding:13px;border-radius:12px;border:0;font:600 16px system-ui;cursor:pointer}
+  .discard{background:#fbe9e7;color:var(--err)}
   .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;z-index:20;max-width:90%}
   .toast.on{opacity:1}
   .toast.err{background:var(--err)}
@@ -203,6 +211,19 @@
     <div class="btns">
       <button class="cancel" id="sCancel">Avbryt</button>
       <button class="save" id="sSave">Test og lagre</button>
+    </div>
+  </div>
+</div>
+
+<!-- Bekreft lukking -->
+<div class="dlg" id="dlg">
+  <div class="dbox">
+    <h3>Lukke uten å lagre?</h3>
+    <p>Du har endringer som ikke er lagret.</p>
+    <div class="dbtns">
+      <button class="save" id="dSave">Lagre</button>
+      <button class="discard" id="dDiscard">Forkast</button>
+      <button class="cancel" id="dCancel">Avbryt</button>
     </div>
   </div>
 </div>
@@ -471,6 +492,8 @@ function openForm(idx){
     $('chips').querySelectorAll('.chip').forEach(c=>c.onclick=()=>{ const s=sug[+c.dataset.i]; $('fJobb').value=s.jobb; $('fOrdre').value=s.ordre; });
   }
   $('sheet').classList.add('on');
+  formSnap=formState();
+  guardHistory();
 }
 /* Dato i skjemaet: flytter timene når datoen endres */
 let formLabels=null;
@@ -511,9 +534,33 @@ $('fJobb').addEventListener('change',()=>{
   const s=(W.suggestions||[]).find(x=>x.jobb.toLowerCase()===$('fJobb').value.trim().toLowerCase());
   if(s&&!$('fOrdre').value) $('fOrdre').value=s.ordre;
 });
-function closeForm(){ $('sheet').classList.remove('on'); edit=null; hideAc(); }
+/* Tilbake-knapp: hold appen åpen og spør før ulagrede endringer forkastes */
+let formSnap=null, histGuard=false, skipPop=false;
+function formState(){ return JSON.stringify([...document.querySelectorAll('#sheet input,#sheet textarea')].map(e=>e.type==='checkbox'?e.checked:e.value)); }
+function guardHistory(){ if(!histGuard){ history.pushState({form:1},''); histGuard=true; } }
+function closeForm(){
+  $('sheet').classList.remove('on'); $('dlg').classList.remove('on'); edit=null; hideAc();
+  if(histGuard){ histGuard=false; skipPop=true; history.back(); }
+}
+function askClose(){
+  if(formState()===formSnap){ closeForm(); return; }
+  $('dlg').classList.add('on');
+}
+window.addEventListener('popstate',()=>{
+  if(skipPop){ skipPop=false; return; }
+  histGuard=false;
+  if($('dlg').classList.contains('on')){ $('dlg').classList.remove('on'); guardHistory(); return; }   // tilbake i dialogen = avbryt
+  if(!$('sheet').classList.contains('on')) return;
+  if(formState()===formSnap){ closeForm(); return; }
+  guardHistory();
+  $('dlg').classList.add('on');
+});
+$('dSave').onclick=()=>{ $('dlg').classList.remove('on'); $('fSave').click(); };
+$('dDiscard').onclick=()=>closeForm();
+$('dCancel').onclick=()=>$('dlg').classList.remove('on');
+$('dlg').onclick=e=>{ if(e.target.id==='dlg') $('dlg').classList.remove('on'); };
 $('fCancel').onclick=closeForm;
-$('sheet').onclick=e=>{ if(e.target.id==='sheet') closeForm(); };
+$('sheet').onclick=e=>{ if(e.target.id==='sheet') askClose(); };
 
 function emptyVals(){ return {h:['','','',''],servicebil:false,km:'',bom:'',parkering:'',kommentar:''}; }
 
