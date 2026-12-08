@@ -35,10 +35,14 @@
   .seg button{flex:1;border:0;background:none;color:#fff;font:600 14px system-ui;padding:7px 0;border-radius:8px;opacity:.8}
   .seg button.on{background:#fff;color:var(--brand);opacity:1}
   main{padding:12px 12px 110px}
-  .tbl{background:var(--card);border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.06);overflow:hidden}
+  .tbl{background:var(--card);border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
   .tbl table{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}
   .tbl th,.tbl td{padding:8px 2px;text-align:center;border-bottom:1px solid var(--line)}
-  .tbl th{font-size:11px;color:var(--muted);font-weight:600}
+  .tbl th{font-size:11px;color:var(--muted);font-weight:600;background:#fff;position:sticky;top:var(--hdr,0px);z-index:2;border-bottom:0;box-shadow:inset 0 -1px 0 var(--line)}
+  .tbl tr:first-child th:first-child{border-top-left-radius:14px}
+  .tbl tr:first-child th:last-child{border-top-right-radius:14px}
+  .tbl tr:last-child td:first-child{border-bottom-left-radius:14px}
+  .tbl tr:last-child td:last-child{border-bottom-right-radius:14px}
   .tbl th.we,.tbl td.we{background:#fdf6f0}
   .tbl td.jn{text-align:left;padding-left:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
   .tbl td.jn small{display:block;color:var(--muted);font-weight:400;font-size:11px}
@@ -135,7 +139,7 @@
     .seg,.fab{display:none}
     main{max-width:1280px;margin:0 auto;padding:20px 24px 40px}
     .dgrid{display:grid;grid-template-columns:380px 1fr;gap:24px;align-items:start}
-    .dcol{position:sticky;top:170px}
+    .dcol{position:sticky;top:calc(var(--hdr,160px) + 12px)}
     .job{cursor:pointer}
     .job:hover{box-shadow:0 2px 8px rgba(0,0,0,.1)}
     .tbl table{font-size:14px}
@@ -352,7 +356,10 @@ async function load(date, silent){
 }
 
 /* ---------- Visning ---------- */
+function setHdr(){ document.documentElement.style.setProperty('--hdr',document.querySelector('header').offsetHeight+'px'); }
+window.addEventListener('resize',setHdr);
 function render(){
+  requestAnimationFrame(setHdr);
   const d0=pd(W.dates[0]), d6=pd(W.dates[6]);
   $('wkTitle').textContent='Uke '+W.week+(W.year!==new Date().getFullYear()?' · '+W.year:'');
   $('wkRange').textContent=d0.getDate()+'. '+(d0.getMonth()!==d6.getMonth()?MON[d0.getMonth()]+' ':'')+'– '+d6.getDate()+'. '+MON[d6.getMonth()];
