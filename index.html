@@ -387,9 +387,16 @@ function render(){
   bindLinks();
 }
 
+/* Jobbene i rekkefølge etter første dag de har noe ført (samme dag: rekkefølgen i arket) */
+function hasData(d){ return dayHours(d)>0||d.servicebil!==''||d.km!==''||d.bom!==''||d.parkering!==''||d.kommentar!==''; }
+function jobOrder(){
+  const first=j=>{ const k=j.days.findIndex(hasData); return k<0?99:k; };
+  return W.jobs.map((j,i)=>({i,f:first(j)})).sort((a,b)=>a.f-b.f||a.i-b.i).map(x=>x.i);
+}
+
 function dayHtml(desk){
   const on=[],off=[];
-  W.jobs.forEach((j,i)=>{
+  jobOrder().map(i=>[W.jobs[i],i]).forEach(([j,i])=>{
     const d=j.days[dayIdx];
     const any=dayHours(d)>0||d.servicebil!==''||d.km!==''||d.bom!==''||d.parkering!==''||d.kommentar!=='';
     (any?on:off).push(i);
@@ -412,7 +419,7 @@ function weekHtml(sums,tot,desk){
 
   let h='<div class="sec">'+(desk?'Ukeoversikt – timer per jobb':'Timer per jobb')+'</div><div class="tbl"><table><colgroup><col style="width:'+(desk?'28%':hasWe?'30%':'36%')+'">'+days.map(()=>'<col>').join('')+'<col style="width:'+(desk?'9%':'13%')+'"></colgroup>';
   h+='<tr><th></th>'+days.map(d=>`<th class="${d>4?'we':''}${sel(d)}" data-d="${d}">${short[d]} <br>${pd(W.dates[d]).getDate()}.</th>`).join('')+'<th class="s">Sum</th></tr>';
-  W.jobs.forEach((j,i)=>{
+  jobOrder().forEach(i=>{ const j=W.jobs[i];
     const js=days.reduce((s,d)=>s+dayHours(j.days[d]),0);
     h+=`<tr><td class="jn">${esc(j.jobb||'(uten navn)')}${j.ordre?'<small>'+esc(fOrdre(j.ordre))+'</small>':''}</td>`;
     h+=days.map(d=>{ const x=dayHours(j.days[d]); return `<td class="c${d>4?' we':''}${sel(d)}${j.days[d].pending?' q':''}" data-i="${i}" data-d="${d}">${x?f1(x):''}</td>`; }).join('');
