@@ -48,6 +48,14 @@
   .tbl td.jn small{display:block;color:var(--muted);font-weight:400;font-size:11px}
   .tbl td.c{cursor:pointer}
   .tbl td.c.q{color:#7a5b00}
+  .tbl td.kv,.tbl th.kvh,.tbl td.kvs{background:#f6f8fb}
+  .tbl td.kvs{font-size:11px;color:var(--muted);font-weight:600}
+  .kvb{width:26px;height:26px;border-radius:7px;border:2px solid #b9c3d1;background:#fff;color:#fff;font:700 15px system-ui;line-height:1;padding:0;cursor:pointer}
+  .kvb.on{background:var(--ok);border-color:var(--ok)}
+  .kvb.q{opacity:.6}
+  .kvb:disabled{opacity:.3;cursor:default}
+  .tbl tr.done td.jn,.tbl tr.done td.c{color:#9aa4b2}
+  .tag.ok{background:#e3f3ea;color:#1f6b43}
   .tbl td.s,.tbl th.s{font-weight:700;color:var(--brand);background:#f6f8fb}
   .tbl tr.sumrow td{font-weight:700;border-bottom:0;background:#f6f8fb}
   .kv{background:var(--card);border-radius:14px;padding:4px 14px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
@@ -303,6 +311,7 @@ function applyLocal(w, entry){
   if(!j){ j={row:null,ordre:entry.ordre,jobb:entry.jobb,days:[...Array(7)].map(emptyDay)}; w.jobs.push(j); }
   const v=entry.values;
   j.days[dow]={h:v.h.map(x=>n(x)||''),servicebil:v.servicebil?1:'',km:n(v.km)||'',bom:n(v.bom)||'',parkering:n(v.parkering)||'',kommentar:v.kommentar||'',pending:true};
+  j.kvittert='';   // endret linje må kvitteres på nytt (samme regel som i arket)
   w.exists=true;
 }
 
@@ -313,10 +322,10 @@ async function sync(){
   try{
     while(q.length){
       const e=q[0]; const send=Object.assign({},e); delete send.idx;
-      try{ await api('saveEntry',send); }
+      try{ if(e.fn==='setKvittert') await api('setKvittert',e.date,e.row,e.on); else await api('saveEntry',send); }
       catch(err){
         if(err instanceof NetErr) break;
-        toast('Kunne ikke lagre «'+e.jobb+'»: '+err.message,true);   // forkast ugyldig oppføring
+        toast('Kunne ikke lagre «'+(e.jobb||'kvittering')+'»: '+err.message,true);   // forkast ugyldig oppføring
       }
       q.shift(); setQueue(q);
     }
@@ -335,7 +344,11 @@ function renderStatus(){
 /* ---------- Lasting ---------- */
 function overlayQueue(w){
   const mon=w.dates[0];
-  queue().forEach(e=>{ if(mondayStr(e.date)===mon) applyLocal(w,Object.assign({},e,{idx:null})); });
+  queue().forEach(e=>{
+    if(mondayStr(e.date)!==mon) return;
+    if(e.fn==='setKvittert'){ const j=w.jobs.find(x=>x.row===e.row); if(j){ j.kvittert=e.on?todayStr():''; j.kvPending=true; } }
+    else applyLocal(w,Object.assign({},e,{idx:null}));
+  });
   return w;
 }
 
@@ -381,6 +394,7 @@ function render(){
   }
   $('main').innerHTML=h;
   $('main').querySelectorAll('.job').forEach(el=>el.onclick=()=>openForm(+el.dataset.i));
+  $('main').querySelectorAll('.kvb').forEach(b=>b.onclick=e=>{ e.stopPropagation(); toggleKv(+b.dataset.i); });
   $('main').querySelectorAll('td.c').forEach(td=>td.onclick=()=>{ dayIdx=+td.dataset.d; if(desk) render(); openForm(+td.dataset.i); });
   $('main').querySelectorAll('th[data-d]').forEach(th=>th.onclick=()=>{ dayIdx=+th.dataset.d; view='day'; render(); });
   const ad=$('addDay'); if(ad) ad.onclick=()=>openForm(null);
@@ -417,15 +431,15 @@ function weekHtml(sums,tot,desk){
   if(!W.jobs.length) return '<div class="sec">Ukeoversikt</div><div class="empty">Ingen timer ført denne uka.</div>';
   const sel = d => desk&&d===dayIdx?' sel':'';
 
-  let h='<div class="sec">'+(desk?'Ukeoversikt – timer per jobb':'Timer per jobb')+'</div><div class="tbl"><table><colgroup><col style="width:'+(desk?'28%':hasWe?'30%':'36%')+'">'+days.map(()=>'<col>').join('')+'<col style="width:'+(desk?'9%':'13%')+'"></colgroup>';
-  h+='<tr><th></th>'+days.map(d=>`<th class="${d>4?'we':''}${sel(d)}" data-d="${d}">${short[d]} <br>${pd(W.dates[d]).getDate()}.</th>`).join('')+'<th class="s">Sum</th></tr>';
+  let h='<div class="sec">'+(desk?'Ukeoversikt – timer per jobb':'Timer per jobb')+'</div><div class="tbl"><table><colgroup><col style="width:'+(desk?'28%':hasWe?'30%':'36%')+'">'+days.map(()=>'<col>').join('')+'<col style="width:'+(desk?'9%':'13%')+'"><col style="width:'+(desk?'7%':'11%')+'"></colgroup>';
+  h+='<tr><th></th>'+days.map(d=>`<th class="${d>4?'we':''}${sel(d)}" data-d="${d}">${short[d]} <br>${pd(W.dates[d]).getDate()}.</th>`).join('')+'<th class="s">Sum</th><th class="kvh" title="Kvittert">✓</th></tr>';
   jobOrder().forEach(i=>{ const j=W.jobs[i];
     const js=days.reduce((s,d)=>s+dayHours(j.days[d]),0);
-    h+=`<tr><td class="jn">${esc(j.jobb||'(uten navn)')}${j.ordre?'<small>'+esc(fOrdre(j.ordre))+'</small>':''}</td>`;
+    h+=`<tr class="${j.kvittert?'done':''}"><td class="jn">${esc(j.jobb||'(uten navn)')}${j.ordre?'<small>'+esc(fOrdre(j.ordre))+'</small>':''}</td>`;
     h+=days.map(d=>{ const x=dayHours(j.days[d]); return `<td class="c${d>4?' we':''}${sel(d)}${j.days[d].pending?' q':''}" data-i="${i}" data-d="${d}">${x?f1(x):''}</td>`; }).join('');
-    h+=`<td class="s">${js?f1(js):''}</td></tr>`;
+    h+=`<td class="s">${js?f1(js):''}</td><td class="kv"><button class="kvb${j.kvittert?' on':''}${j.kvPending?' q':''}" data-i="${i}" title="${j.kvittert?'Kvittert '+esc(j.kvittert):'Kvitter'}" ${j.row?'':'disabled'}>${j.kvittert?'✓':''}</button></td></tr>`;
   });
-  h+='<tr class="sumrow"><td class="jn">Sum</td>'+days.map(d=>`<td class="${d>4?'we':''}${sel(d)}">${sums[d]?f1(sums[d]):''}</td>`).join('')+`<td class="s">${f1(tot)}</td></tr>`;
+  h+='<tr class="sumrow"><td class="jn">Sum</td>'+days.map(d=>`<td class="${d>4?'we':''}${sel(d)}">${sums[d]?f1(sums[d]):''}</td>`).join('')+`<td class="s">${f1(tot)}</td><td class="kvs">${W.jobs.filter(j=>j.kvittert).length}/${W.jobs.length}</td></tr>`;
   h+='</table></div>';
 
   // Per timetype (samles på navn fra rad 4)
@@ -457,6 +471,23 @@ function weekHtml(sums,tot,desk){
 function linksHtml(){ return '<div class="links">'+(W.url?`<a href="${W.url}" target="_blank" rel="noopener">Åpne regnearket ↗</a>`:'')+'<button id="openSetup">Innstillinger</button></div>'; }
 function bindLinks(){ $('openSetup').onclick=openSetup; }
 
+async function toggleKv(i){
+  const j=W.jobs[i]; if(!j||!j.row){ toast('Jobben er ikke sendt til arket ennå',true); return; }
+  const on=!j.kvittert, op={fn:'setKvittert',date:W.dates[0],row:j.row,on};
+  j.kvittert=on?todayStr():''; render();
+  if(!queue().length){
+    try{
+      const fresh=await api('setKvittert',op.date,op.row,op.on);
+      LS.set('wk:'+fresh.dates[0],fresh);
+      if(fresh.dates[0]===W.dates[0]){ W=overlayQueue(JSON.parse(JSON.stringify(fresh))); render(); }
+      return;
+    }catch(e){
+      if(!(e instanceof NetErr)){ toast(/Ukjent funksjon/.test(e.message)?'Scriptet i Apps Script må oppdateres for kvittering (ny Code.gs + ny versjon).':'Feil: '+e.message,true); load(W.dates[0],true); return; }
+    }
+  }
+  setQueue(queue().concat([op])); render();
+}
+
 function card(i,dim){
   const j=W.jobs[i], d=j.days[dayIdx], L=W.labels[dayIdx], tags=[];
   if(!dim){
@@ -467,6 +498,7 @@ function card(i,dim){
     if(d.parkering!=='') tags.push(`<span class="tag">P ${esc(d.parkering)}</span>`);
     if(d.kommentar!=='') tags.push(`<span class="tag">💬 ${esc(d.kommentar)}</span>`);
     if(d.pending) tags.push('<span class="tag q">⏳ ikke sendt</span>');
+    if(j.kvittert) tags.push('<span class="tag ok">✓ Kvittert</span>');
   }
   return `<div class="job${dim?' dim':''}" data-i="${i}">
     <div class="t"><div class="n">${esc(j.jobb||'(uten navn)')}</div>
